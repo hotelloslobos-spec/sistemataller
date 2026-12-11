@@ -34,10 +34,10 @@ npx netlify-cli deploy --prod
 ## Cómo funciona
 
 - **Alertas:** cada orden tiene "Avisar al cliente en X días" (30/60/90/120/180 o lo que quieras). Cuando se cumple el plazo, el cliente aparece en **Alertas** y en el Inicio. Al tocar **Avisar** se abre WhatsApp Web (en la compu) o la app (en el celular) con el mensaje ya escrito, y el cliente queda marcado como "avisado". Cuando se le carga una orden nueva, el contador vuelve a empezar.
-- **Orden de trabajo / PDF:** al guardar una orden se ve la orden armada, y desde ahí:
-  - **Enviar por WhatsApp:** abre el chat con el mensaje y un **link** para que el cliente vea la orden y la descargue en PDF (`/o/...`).
-  - **Descargar PDF:** baja el archivo para adjuntarlo a mano.
-  - **Compartir PDF** (sólo en celulares): abre el menú de compartir del teléfono con el PDF adjunto, para mandarlo por WhatsApp directo.
+- **Orden de trabajo / PDF:** el PDF se arma en el momento en el navegador y **no se guarda en el sistema** (solo se guardan los datos de texto de la orden). El sistema es privado: no hay links ni páginas públicas.
+  - **Enviar PDF por WhatsApp (computadora):** descarga el PDF y abre el chat del cliente en WhatsApp Web o WhatsApp Escritorio (lo que elijas la primera vez; se cambia desde el menú) con el mensaje escrito. Arrastrás el PDF al chat y enviás.
+  - **Compartir… (computadora con Windows/Mac):** abre el menú Compartir del sistema con el PDF adjunto; si WhatsApp Escritorio está instalado aparece ahí.
+  - **En el celular:** abre directamente el menú de compartir con el PDF adjunto → WhatsApp → contacto.
 - **Copia de seguridad:** en Ajustes se pueden bajar todos los datos (JSON) o los clientes en CSV para Excel.
 
 ## Créditos de Netlify

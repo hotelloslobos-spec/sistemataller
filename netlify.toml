@@ -6,13 +6,9 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
-[[redirects]]
-  from = "/o/*"
-  to = "/orden.html"
-  status = 200
-
 [[headers]]
   for = "/*"
   [headers.values]
     X-Frame-Options = "DENY"
     Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex, nofollow"

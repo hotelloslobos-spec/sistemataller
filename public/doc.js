@@ -127,16 +127,5 @@ window.OT = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
-  // En celulares: abre el menú "Compartir" con el PDF adjunto (WhatsApp incluido)
-  async function share(el, cliente, order, text) {
-    const blob = await toPdfBlob(el);
-    const file = new File([blob], fileName(cliente, order), { type: "application/pdf" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], text });
-      return true;
-    }
-    return false;
-  }
-
-  return { render, download, share, esc, money, fdate, addDays, kmf };
+  return { render, toPdfBlob, fileName, download, esc, money, fdate, addDays, kmf };
 })();

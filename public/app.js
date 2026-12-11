@@ -101,18 +101,39 @@
   function fillTpl(tpl, c, extra = {}) {
     const vars = {
       nombre: c.nombre || "", apellido: c.apellido || "", vehiculo: c.vehiculo || "tu vehículo",
-      patente: c.patente || "", taller: S.data.config.nombre || "", ...extra,
+      patente: c.patente || "", taller: S.data.config.nombre || "", link: "", ...extra,
     };
     return String(tpl || "").replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
   }
+  // WhatsApp: Web (navegador) o Escritorio (app instalada). Se recuerda por computadora.
+  const waMode = () => (isMobile ? "app" : localStorage.getItem("tc_wa"));
+  const waLabel = () => ({ web: "WhatsApp Web", app: "WhatsApp Escritorio" }[waMode()] || "Elegir WhatsApp");
+  function chooseWhatsApp(then) {
+    modal({
+      title: "¿Qué WhatsApp usás en esta computadora?",
+      body: `<p class="hint" style="margin-top:0">El sistema va a abrir siempre el que elijas. Lo podés cambiar después desde el menú.</p>
+        <div class="row">
+          <button class="btn" data-m="web" style="padding:18px;flex-direction:column;gap:4px">🌐 <b>WhatsApp Web</b><span class="muted">En el navegador</span></button>
+          <button class="btn" data-m="app" style="padding:18px;flex-direction:column;gap:4px">💻 <b>WhatsApp Escritorio</b><span class="muted">La aplicación instalada</span></button>
+        </div>`,
+      onMount: (el, close) => $$("[data-m]", el).forEach((b) => (b.onclick = () => {
+        localStorage.setItem("tc_wa", b.dataset.m);
+        close();
+        const lbl = $("#wamode"); if (lbl) lbl.textContent = waLabel();
+        then && then();
+      })),
+    });
+  }
   function openWhatsApp(tel, text) {
     const n = waNumber(tel);
-    if (!n) return toast("⚠️ El cliente no tiene teléfono cargado");
+    if (!n) { toast("⚠️ El cliente no tiene teléfono cargado"); return false; }
+    if (!waMode()) { chooseWhatsApp(() => openWhatsApp(tel, text)); return true; }
     const t = encodeURIComponent(text);
-    const url = isMobile ? `https://wa.me/${n}?text=${t}` : `https://web.whatsapp.com/send?phone=${n}&text=${t}`;
-    window.open(url, "whatsapp_web");
+    if (isMobile) window.open(`https://wa.me/${n}?text=${t}`, "_blank");
+    else if (waMode() === "app") location.href = `whatsapp://send?phone=${n}&text=${t}`;
+    else window.open(`https://web.whatsapp.com/send?phone=${n}&text=${t}`, "whatsapp_web");
+    return true;
   }
-  const orderLink = (o) => `${location.origin}/o/${o.publicToken}`;
 
   // ---------- Modales ----------
   function modal({ title, body, foot = "", wide = false, onMount }) {
@@ -224,6 +245,7 @@
           ${nav.map(([k, ic, t]) => `<button class="nav ${S.view === k ? "on" : ""}" data-nav="${k}">${ic}<span>${t}</span>${k === "alertas" && nAlert ? `<span class="cnt">${nAlert}</span>` : ""}</button>`).join("")}
           <div class="bottom">
             <div class="who lbl">Conectado como <b>${esc(S.user.username)}</b></div>
+            ${isAdmin || isMobile ? "" : `<button class="nav" data-wamode title="Cambiar qué WhatsApp se abre">${I.wa}<span id="wamode">${waLabel()}</span></button>`}
             <button class="nav" data-logout>${I.out}<span>Salir</span></button>
           </div>
         </aside>
@@ -231,6 +253,7 @@
       </div>`;
     $$("[data-nav]").forEach((b) => (b.onclick = () => { S.view = b.dataset.nav; S.q = ""; render(); }));
     $("[data-logout]").onclick = logout;
+    if ($("[data-wamode]")) $("[data-wamode]").onclick = () => chooseWhatsApp();
   }
 
   function render() {
@@ -578,25 +601,52 @@
     if (!o) return;
     const c = clientById(o.clienteId);
     const cfg = S.data.config;
-    const canShareFiles = isMobile && !!navigator.canShare;
+    const sendHint = isMobile
+      ? "Se abre el menú de compartir con el PDF adjunto: elegí <b>WhatsApp</b> y el contacto."
+      : `Se descarga el PDF y se abre el chat del cliente en <b>${waLabel()}</b> con el mensaje listo: arrastrá el PDF descargado al chat y enviá.`;
     modal({
       title: `Orden #${String(o.numero).padStart(5, "0")}`,
       wide: true,
       body: `<div class="preview-wrap"><div id="doc">${OT.render({ taller: cfg, cliente: c, order: o })}</div></div>
-        <p class="hint" style="margin:12px 0 0">💡 <b>Enviar por WhatsApp</b> abre el chat del cliente con el mensaje y un link para ver y descargar esta orden en PDF. ${canShareFiles ? "Con <b>Compartir PDF</b> mandás el archivo directamente." : "Si preferís adjuntar el archivo, descargá el PDF y arrastralo al chat."}</p>`,
-      foot: `<button class="btn danger" id="del">Eliminar</button><span style="flex:1"></span><button class="btn" id="ed">Editar</button><button class="btn" id="pdf">⬇ Descargar PDF</button>${canShareFiles ? `<button class="btn" id="sh">📎 Compartir PDF</button>` : ""}<button class="btn wa" id="wa">${I.wa} Enviar por WhatsApp</button>`,
+        <p class="hint" style="margin:12px 0 0">💡 ${sendHint} El PDF se arma en tu equipo en el momento y <b>no se guarda en el sistema</b>.</p>`,
+      foot: `<button class="btn danger" id="del">Eliminar</button><span style="flex:1"></span><button class="btn" id="ed">Editar</button><button class="btn" id="pdf" disabled>⬇ Descargar PDF</button><button class="btn" id="sh" style="display:none" title="Abre el menú Compartir del sistema (WhatsApp Escritorio aparece si está instalado)">📎 Compartir…</button><button class="btn wa" id="wa" disabled>Preparando PDF…</button>`,
       onMount: (el, close) => {
-        const docEl = () => $("#doc .ot", el);
-        const text = () => fillTpl(cfg.mensajeOrden, c, { link: orderLink(o), numero: o.numero, total: money(o.total) });
-        $("#wa", el).onclick = () => openWhatsApp(c.telefono, text());
-        $("#pdf", el).onclick = (e) => busy(e.target, () => OT.download(docEl(), c, o));
-        if ($("#sh", el)) $("#sh", el).onclick = (e) => busy(e.target, async () => {
-          const ok = await OT.share(docEl(), c, o, text());
-          if (!ok) { await OT.download(docEl(), c, o); toast("Tu dispositivo no permite compartir archivos: se descargó el PDF"); }
-        });
+        const text = () => fillTpl(cfg.mensajeOrden, c, { numero: o.numero, total: money(o.total) });
+        const name = OT.fileName(c, o);
+        let file = null;
+        // El PDF se prepara apenas se abre la orden, así el envío es inmediato
+        OT.toPdfBlob($("#doc .ot", el)).then((blob) => {
+          file = new File([blob], name, { type: "application/pdf" });
+          const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+          $("#pdf", el).disabled = false;
+          $("#wa", el).disabled = false;
+          $("#wa", el).innerHTML = `${I.wa} Enviar PDF por WhatsApp`;
+          if (canShare && !isMobile) $("#sh", el).style.display = "";
+          el.dataset.canShare = canShare ? "1" : "";
+        }).catch((e) => { $("#wa", el).textContent = "Error al generar el PDF"; toast("⚠️ " + e.message); });
+
+        const download = () => {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(file);
+          a.download = name; a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        };
+        const share = async () => {
+          try { await navigator.share({ files: [file], text: text() }); }
+          catch (e) { if (e.name !== "AbortError") toast("⚠️ No se pudo compartir: " + e.message); }
+        };
+        $("#pdf", el).onclick = download;
+        $("#sh", el).onclick = share;
+        $("#wa", el).onclick = () => {
+          if (!file) return;
+          if (isMobile && el.dataset.canShare) return share();
+          if (!waNumber(c.telefono)) return toast("⚠️ El cliente no tiene teléfono cargado");
+          const go = () => { download(); openWhatsApp(c.telefono, text()); toast("PDF descargado: arrastralo al chat y enviá"); };
+          if (!waMode()) chooseWhatsApp(go); else go();
+        };
         $("#ed", el).onclick = () => { close(); orderForm(o); };
         $("#del", el).onclick = async () => {
-          if (!(await confirmBox(`¿Eliminar la orden #${o.numero}? El link enviado al cliente dejará de funcionar.`))) return;
+          if (!(await confirmBox(`¿Eliminar la orden #${o.numero}?`))) return;
           await busy(null, async () => {
             await api("orders/" + o.id, { method: "DELETE" });
             S.data.orders = S.data.orders.filter((x) => x.id !== o.id);
@@ -635,7 +685,7 @@
             <div class="sect-title" style="margin-top:8px">💬 Mensajes de WhatsApp</div>
             <label class="f"><span>Recordatorio de service</span><textarea class="in" name="mensajeRecordatorio" rows="3">${esc(c.mensajeRecordatorio)}</textarea></label>
             <label class="f"><span>Envío de orden de trabajo</span><textarea class="in" name="mensajeOrden" rows="5">${esc(c.mensajeOrden)}</textarea></label>
-            <div class="hint" style="margin:-6px 0 16px">Variables: {nombre} {apellido} {vehiculo} {patente} {taller} {dias} · en la orden también {link} {numero} {total}</div>
+            <div class="hint" style="margin:-6px 0 16px">Variables: {nombre} {apellido} {vehiculo} {patente} {taller} {dias} · en la orden también {numero} {total}</div>
             <button class="btn pri" id="sv">Guardar cambios</button>
           </form>
         </div>

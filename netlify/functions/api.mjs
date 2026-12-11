@@ -84,9 +84,9 @@ function defaultConfig(nombre = "Mi Taller") {
     diasAvisoDefault: 90,
     kmServiceDefault: 10000,
     mensajeRecordatorio:
-      "¡Hola {nombre}! Te escribimos desde {taller}. Ya pasaron {dias} días desde el último cambio de aceite de tu {vehiculo} ({patente}). ¿Querés que te reservemos un turno? 🚗🔧",
+      "¡Hola {nombre}! Te escribimos desde {taller}. Ya pasaron {dias} días desde el último cambio de aceite de tu {vehiculo} ({patente}). ¿Querés que te reservemos un turno?",
     mensajeOrden:
-      "¡Hola {nombre}! Desde {taller} te compartimos lo realizado en tu {vehiculo} (Patente: {patente}).\n\n📄 Orden de trabajo: {link}\n\n¡Muchas gracias por confiar en nosotros, nos ayudás mucho recomendando nuestro servicio! Saludos.",
+      "¡Hola {nombre}! Desde {taller} te compartimos la orden de trabajo de tu {vehiculo} (Patente: {patente}).\n\n¡Muchas gracias por confiar en nosotros, nos ayudás mucho recomendando nuestro servicio! Saludos.",
   };
 }
 
@@ -144,28 +144,6 @@ function sanitizeOrder(b, prev = {}) {
   };
 }
 
-// Link público de la orden: guarda sólo un puntero, los datos se leen al momento
-async function publishOrder(s, tallerId, order) {
-  await s.setJSON(`pub/${order.publicToken}`, { t: tallerId, o: order.id });
-}
-async function readPublic(s, token) {
-  const ptr = await s.get(`pub/${token}`, { type: "json" });
-  if (!ptr) return null;
-  const t = await s.get(`talleres/${ptr.t}`, { type: "json" });
-  if (!t || t.active === false) return null;
-  const d = await s.get(dataKey(ptr.t), { type: "json" });
-  const order = d?.orders?.find((x) => x.id === ptr.o);
-  if (!order) return null;
-  const c = d.clients.find((x) => x.id === order.clienteId) || {};
-  const { logo, nombre, subtitulo, direcciones, telefono, email, leyenda, color } = d.config;
-  const { publicToken, ...o } = order;
-  return {
-    taller: { logo, nombre, subtitulo, direcciones, telefono, email, leyenda, color },
-    cliente: { nombre: c.nombre, apellido: c.apellido, telefono: c.telefono, vehiculo: c.vehiculo, anio: c.anio, patente: c.patente },
-    order: o,
-  };
-}
-
 // ---------- router ----------
 export default async (req) => {
   const s = store();
@@ -207,11 +185,6 @@ export default async (req) => {
         if (!t || t.active === false) return err("Cuenta deshabilitada. Contactá al administrador.", 403);
       }
       return json({ token: await makeToken(s, user), user: publicUser(user) });
-    }
-
-    if (parts[0] === "public" && parts[1] && method === "GET") {
-      const doc = await readPublic(s, parts[1].replace(/[^\w-]/g, ""));
-      return doc ? json(doc) : err("Orden no encontrada", 404);
     }
 
     // --- privados ---
@@ -287,7 +260,20 @@ export default async (req) => {
     if (user.role !== "taller") return err("Esta sección es para cuentas de taller", 403);
     const tid = user.tallerId;
 
-    if (parts[0] === "data" && method === "GET") return json(await loadData(s, tid));
+    if (parts[0] === "data" && method === "GET") {
+      const d = await loadData(s, tid);
+      // Limpieza de versiones anteriores: no hay links públicos
+      let dirty = false;
+      for (const o of d.orders) {
+        if (o.publicToken) { await s.delete(`pub/${o.publicToken}`); delete o.publicToken; dirty = true; }
+      }
+      if (/\{link\}/.test(d.config.mensajeOrden || "")) {
+        d.config.mensajeOrden = d.config.mensajeOrden.split("\n").filter((l) => !l.includes("{link}")).join("\n").replace(/\n{3,}/g, "\n\n");
+        dirty = true;
+      }
+      if (dirty) await saveData(s, tid, d);
+      return json(d);
+    }
 
     if (parts[0] === "config" && method === "PUT") {
       const d = await loadData(s, tid);
@@ -343,13 +329,11 @@ export default async (req) => {
         const prev = idx >= 0 ? d.orders[idx] : {};
         const o = sanitizeOrder(body, prev);
         if (!o.numero) { d.seq = (d.seq || 0) + 1; o.numero = d.seq; }
-        if (!o.publicToken) o.publicToken = uid(12);
         if (idx >= 0) d.orders[idx] = o; else d.orders.push(o);
         // Una orden nueva reinicia el aviso del cliente
         const c = d.clients.find((x) => x.id === o.clienteId);
         if (c && idx < 0) c.avisadoAt = null;
         await saveData(s, tid, d);
-        await publishOrder(s, tid, o);
         return json(o);
       }
       if (parts[1] && method === "DELETE") {
