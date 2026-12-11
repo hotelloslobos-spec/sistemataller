@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Orden de trabajo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    body{background:#e5e7eb}
+    .pub-bar{position:sticky;top:0;z-index:5;background:#111318;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px}
+    .pub-bar b{font-size:15px}
+    .pub-wrap{padding:20px 10px 40px;overflow:auto}
+    .pub-wrap .ot{box-shadow:0 10px 30px rgba(0,0,0,.12)}
+    @media (max-width:820px){.pub-wrap .ot{zoom:.48}}
+    @media (max-width:820px) and (min-width:500px){.pub-wrap .ot{zoom:.7}}
+  </style>
+</head>
+<body>
+  <div class="pub-bar"><b id="tt">Orden de trabajo</b><button class="btn pri sm" id="dl" disabled>⬇ Descargar PDF</button></div>
+  <div class="pub-wrap"><div id="doc"><div class="empty">Cargando…</div></div></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js"></script>
+  <script src="/doc.js"></script>
+  <script>
+    (async () => {
+      const token = location.pathname.split("/").filter(Boolean).pop();
+      const box = document.getElementById("doc");
+      try {
+        const r = await fetch("/api/public/" + encodeURIComponent(token));
+        if (!r.ok) throw new Error("Esta orden no existe o fue eliminada.");
+        const d = await r.json();
+        document.title = `Orden #${d.order.numero} · ${d.taller.nombre}`;
+        document.getElementById("tt").textContent = d.taller.nombre + " · Orden #" + String(d.order.numero).padStart(5, "0");
+        box.innerHTML = OT.render(d);
+        const btn = document.getElementById("dl");
+        btn.disabled = false;
+        btn.onclick = async () => {
+          btn.disabled = true; btn.textContent = "Generando…";
+          const el = box.querySelector(".ot");
+          try { await OT.download(el, d.cliente, d.order); } finally { btn.disabled = false; btn.textContent = "⬇ Descargar PDF"; }
+        };
+      } catch (e) {
+        box.innerHTML = `<div class="card empty" style="max-width:420px;margin:40px auto"><div class="big">📄</div>${OT.esc(e.message)}</div>`;
+      }
+    })();
+  </script>
+</body>
+</html>
