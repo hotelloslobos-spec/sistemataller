@@ -100,7 +100,7 @@
   }
   function fillTpl(tpl, c, extra = {}) {
     const vars = {
-      nombre: c.nombre || "", apellido: c.apellido || "", vehiculo: c.vehiculo || "tu vehículo",
+      nombre: c.nombre || "", apellido: c.apellido || "", vehiculo: c.vehiculo || "vehículo",
       patente: c.patente || "", taller: S.data.config.nombre || "", link: "", ...extra,
     };
     return String(tpl || "").replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
@@ -617,7 +617,8 @@
         // El PDF se prepara apenas se abre la orden, así el envío es inmediato
         OT.toPdfBlob($("#doc .ot", el)).then((blob) => {
           file = new File([blob], name, { type: "application/pdf" });
-          const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+          // Algunos navegadores tienen share() pero no canShare(): en ese caso se intenta igual
+          const canShare = !!navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }));
           $("#pdf", el).disabled = false;
           $("#wa", el).disabled = false;
           $("#wa", el).innerHTML = `${I.wa} Enviar PDF por WhatsApp`;
