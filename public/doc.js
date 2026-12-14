@@ -114,8 +114,8 @@ window.OT = (() => {
   }
 
   function fileName(cliente, order) {
-    const base = `Orden ${String(order.numero || 0).padStart(5, "0")} ${cliente.patente || cliente.apellido || ""}`.trim();
-    return base.replace(/[^\w\s-]/g, "").replace(/\s+/g, " ") + ".pdf";
+    const extra = String(cliente.patente || cliente.apellido || "").normalize("NFD").replace(/[^A-Za-z0-9]/g, "");
+    return `Orden-${String(order.numero || 0).padStart(5, "0")}${extra ? "-" + extra : ""}.pdf`;
   }
 
   async function download(el, cliente, order) {

@@ -602,7 +602,7 @@
     const c = clientById(o.clienteId);
     const cfg = S.data.config;
     const sendHint = isMobile
-      ? "Se abre el menú de compartir con el PDF adjunto: elegí <b>WhatsApp</b> y el contacto."
+      ? "Se abre el menú de compartir con el PDF: elegí <b>WhatsApp</b> y el contacto. El mensaje queda copiado, mantené apretado en el comentario y tocá <b>Pegar</b>."
       : `Se descarga el PDF y se abre el chat del cliente en <b>${waLabel()}</b> con el mensaje listo: arrastrá el PDF descargado al chat y enviá.`;
     modal({
       title: `Orden #${String(o.numero).padStart(5, "0")}`,
@@ -631,15 +631,36 @@
           a.download = name; a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         };
+        // Plan B si el navegador no deja compartir archivos: dos botones, cada uno con su propio toque
+        const fallback = () => modal({
+          title: "Enviar la orden por WhatsApp",
+          body: `<p class="hint" style="margin-top:0">Este navegador no permite compartir el archivo directo. Hacelo en 2 pasos:</p>
+            <div style="display:grid;gap:10px">
+              <button class="btn" id="f1" style="padding:14px">1. ⬇ Descargar el PDF</button>
+              <button class="btn wa" id="f2" style="padding:14px">${I.wa} 2. Abrir el chat de ${esc(c.nombre || "cliente")}</button>
+            </div>
+            <p class="hint" style="margin-bottom:0">En el chat tocá 📎 → <b>Documento</b> y elegí el PDF descargado. Si usás <b>Samsung Internet</b> u otro navegador, probá abrir el sistema con <b>Google Chrome</b>: ahí se comparte directo.</p>`,
+          onMount: (m) => {
+            $("#f1", m).onclick = download;
+            $("#f2", m).onclick = () => openWhatsApp(c.telefono, text());
+          },
+        });
         const share = async () => {
-          try { await navigator.share({ files: [file], text: text() }); }
-          catch (e) { if (e.name !== "AbortError") toast("⚠️ No se pudo compartir: " + e.message); }
+          // Se copia el mensaje (para pegarlo en el chat) y se comparte sólo el archivo:
+          // compartir archivo + texto junto falla en varios celulares Android.
+          try { await navigator.clipboard?.writeText(text()); } catch {}
+          try {
+            await navigator.share({ files: [file] });
+          } catch (e) {
+            if (e.name === "AbortError") return;
+            fallback();
+          }
         };
         $("#pdf", el).onclick = download;
         $("#sh", el).onclick = share;
         $("#wa", el).onclick = () => {
           if (!file) return;
-          if (isMobile && el.dataset.canShare) return share();
+          if (isMobile) return el.dataset.canShare ? share() : fallback();
           if (!waNumber(c.telefono)) return toast("⚠️ El cliente no tiene teléfono cargado");
           const go = () => { download(); openWhatsApp(c.telefono, text()); toast("PDF descargado: arrastralo al chat y enviá"); };
           if (!waMode()) chooseWhatsApp(go); else go();

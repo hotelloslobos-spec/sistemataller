@@ -1,4 +1,5 @@
 :root{
+  color-scheme:light only;
   --acc:#dc2626; --acc-2:#b91c1c; --acc-soft:#fef2f2;
   --ink:#0f172a; --ink-2:#334155; --mut:#64748b; --line:#e5e7eb; --bg:#f4f5f7; --card:#fff;
   --side:#111318; --side-2:#1b1e25;
